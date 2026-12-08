@@ -28,6 +28,7 @@ router.get("/pages/:slug", publicController.getPage);
 router.get("/home", publicController.getHome);
 
 router.post("/contact", publicController.postContact);
+router.get("/applications/track", publicController.trackApplication);
 router.post("/applications", publicController.postApplication);
 router.post("/donations", publicController.postDonation);
 

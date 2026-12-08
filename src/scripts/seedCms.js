@@ -300,9 +300,9 @@ const TRAINING_SECTIONS = [
     order: 4,
     isActive: true,
     items: [
-      { icon: "award", title: "Morning batch", text: "Classes run six days a week — ideal for full-time learners.", label: "9:00 AM – 12:00 PM", link: "/site/apply?type=training-enrollment&project=training" },
-      { icon: "award", title: "Afternoon batch", text: "A flexible shift for working adults and students.", label: "2:00 PM – 5:00 PM", link: "/site/apply?type=training-enrollment&project=training" },
-      { icon: "award", title: "Weekend batch", text: "Intensive weekend sessions for busy participants.", label: "Friday – Saturday", link: "/site/apply?type=training-enrollment&project=training" },
+      { icon: "award", title: "Morning batch", text: "Classes run six days a week — ideal for full-time learners.", label: "9:00 AM – 12:00 PM", link: "/site/admission" },
+      { icon: "award", title: "Afternoon batch", text: "A flexible shift for working adults and students.", label: "2:00 PM – 5:00 PM", link: "/site/admission" },
+      { icon: "award", title: "Weekend batch", text: "Intensive weekend sessions for busy participants.", label: "Friday – Saturday", link: "/site/admission" },
     ],
   },
   {
@@ -314,7 +314,7 @@ const TRAINING_SECTIONS = [
     order: 5,
     isActive: true,
     items: [
-      { title: "Apply Online", link: "/site/apply?type=training-enrollment&project=training" },
+      { title: "Apply Online", link: "/site/admission" },
       { title: "Verify Certificate", link: "/site/verify" },
     ],
   },
@@ -336,7 +336,32 @@ const seedTrainingPage = async () => {
             "Hands-on vocational training in computer, electrical, tailoring, parlour, block & batik and more — with recognised certification and employment linkage.",
           image: "",
           ctaLabel: "Apply Online",
-          ctaLink: "/site/apply?type=training-enrollment&project=training",
+          ctaLink: "/site/admission",
+          // Default auto-rotating banner slides for the PHCTP hero slider.
+          slides: [
+            {
+              image: "",
+              heading: "PHCTP — Primary Health Care And Vocational Training Project",
+              subheading:
+                "Hands-on vocational training in computer, electrical, tailoring, parlour, block & batik and more — with recognised certification and employment linkage.",
+              ctaLabel: "Apply Online",
+              ctaLink: "/site/admission",
+            },
+            {
+              image: "",
+              heading: "Learn a trade. Earn a living.",
+              subheading: "Job-oriented skills taught by experienced trainers at every branch.",
+              ctaLabel: "Browse Courses",
+              ctaLink: "/site/courses",
+            },
+            {
+              image: "",
+              heading: "Recognised certification & job linkage",
+              subheading: "Every graduate earns a verified certificate with employer linkage support.",
+              ctaLabel: "Verify Certificate",
+              ctaLink: "/site/verify",
+            },
+          ],
         },
         seo: {
           title: "PHCTP — Primary Health Care And Vocational Training Project | GBSKS",

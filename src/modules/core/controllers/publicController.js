@@ -291,6 +291,32 @@ export const postApplication = async (req, res) => {
   }
 };
 
+export const trackApplication = async (req, res) => {
+  try {
+    const q = req.query || {};
+    const formNo = String(q.formNo || "").trim();
+    const phone = String(q.phone || "").trim();
+    if (!formNo && !phone) return res.status(400).json({ success: false, message: "Enter a Form No. or phone number." });
+    const or = [];
+    if (formNo) or.push({ "payload.formNo": formNo });
+    if (phone) { or.push({ phone }); or.push({ "payload.phonePrimary": phone }); or.push({ "payload.phoneSecondary": phone }); }
+    const a = await PublicApplication.findOne({ projectKey: "training", $or: or }).sort({ createdAt: -1 });
+    if (!a) return res.status(404).json({ success: false, message: "No application found for these details." });
+    let courseTitle = "";
+    if (a.courseId) { const c = await Course.findById(a.courseId).catch(() => null); courseTitle = c?.title || ""; }
+    return res.json({
+      success: true,
+      item: {
+        id: a._id, name: a.name, phone: a.phone, status: a.status, type: a.type,
+        courseId: a.courseId, courseTitle, preferredDate: a.preferredDate,
+        formNo: a.payload?.formNo || "", batchNo: a.payload?.batchNo || "",
+        handledNote: a.handledNote, payload: a.payload || {},
+        createdAt: a.createdAt, updatedAt: a.updatedAt,
+      },
+    });
+  } catch (err) { return fail(res, err, "trackApplication"); }
+};
+
 const nextReceiptNo = async (branchId) => {
   const year = new Date().getFullYear();
   const key = `donation:${branchId || "global"}:${year}`;
