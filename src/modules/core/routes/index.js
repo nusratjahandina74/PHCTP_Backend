@@ -16,6 +16,7 @@ import * as analyticsController from "../controllers/analyticsController.js";
 import * as federationController from "../controllers/federationController.js";
 import * as donorController from "../controllers/donorController.js";
 import * as aamarpayController from "../controllers/aamarpayController.js";
+import * as aboutController from "../controllers/aboutController.js";
 import { makeCrud, mountCrud } from "../../shared/crudController.js";
 import {
   CmsPage,
@@ -23,6 +24,7 @@ import {
   NewsEvent,
   SuccessStory,
   ImpactCounter,
+  GalleryItem,
   DonationCause,
   Donation,
   ContactMessage,
@@ -87,6 +89,12 @@ router.get("/branches/:id", requireCorePermission("branch:read"), branchControll
 router.patch("/branches/:id", requireCorePermission("branch:update"), branchController.updateBranch);
 router.put("/branches/:id", requireCorePermission("branch:update"), branchController.updateBranch);
 router.delete("/branches/:id", requireCorePermission("branch:delete"), branchController.removeBranch);
+
+// About & slider content (singleton) — drives the home About section and the
+// dedicated /site/about page.
+router.get("/about", requireCorePermission("cms:read"), aboutController.getAbout);
+router.put("/about", requireCorePermission("cms:manage"), aboutController.updateAbout);
+router.patch("/about", requireCorePermission("cms:manage"), aboutController.updateAbout);
 
 // Roles & permissions (DB-driven RBAC).
 router.get("/roles", requireCorePermission("role:read"), roleController.listRoles);
@@ -169,6 +177,11 @@ resource("/cms/causes", DonationCause, "cms", {
   label: "Donation cause", searchFields: ["title", "slug"],
   writable: ["title", "slug", "description", "image", "targetAmount", "collectedAmount", "order", "isActive"],
   sort: { order: 1, title: 1 },
+});
+resource("/cms/gallery", GalleryItem, "cms", {
+  label: "Gallery item", searchFields: ["title", "text"],
+  writable: ["title", "text", "image", "order", "isActive"],
+  sort: { order: 1, createdAt: -1 },
 });
 
 resource("/donations", Donation, "donation", {
