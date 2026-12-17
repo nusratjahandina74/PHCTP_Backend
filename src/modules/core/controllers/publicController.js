@@ -36,14 +36,51 @@ const fail = (res, err, tag) => {
   return res.status(500).json({ success: false, message: "Something went wrong. Please try again." });
 };
 
-// Website theme colours — defaults + hex validation. Applied on every response so
+// Website theme colours (top bar, navbar, footer, primary, accent, heading, subheading) — defaults + hex validation. Applied on every response so
 // older documents saved before these fields existed still return usable colours.
-const THEME_DEFAULTS = { topBarColor: "#ffffff", navbarColor: "#047857", footerColor: "#065f46" };
+const THEME_DEFAULTS = {
+  topBarColor: "#ffffff",
+  navbarColor: "#047857",
+  footerColor: "#065f46",
+  primaryColor: "#059669",
+  accentColor: "#d97706",
+  headingColor: "#0f172a",
+  subheadingColor: "#047857",
+};
 const THEME_KEYS = Object.keys(THEME_DEFAULTS);
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 const withThemeColors = (org) => {
   const o = org && typeof org.toObject === "function" ? org.toObject() : { ...(org || {}) };
   for (const k of THEME_KEYS) o[k] = HEX_COLOR.test(String(o[k] || "").trim()) ? String(o[k]).trim().toLowerCase() : THEME_DEFAULTS[k];
+  return o;
+};
+
+// Payment accounts (bKash / Nagad / Bank) edited in Super Admin -> Brand &
+// Footer. Always returned with every key present (older documents saved before
+// the structured bank fields existed still work) and trimmed, so the Donate page
+// can show the live CMS values with a Copy button. These are PUBLIC by design –
+// donors need them to send money.
+const PAYMENT_DEFAULTS = {
+  aamarpayEnabled: true,
+  manualPaymentEnabled: true,
+  bkashNumber: "",
+  nagadNumber: "",
+  bankName: "",
+  accountName: "",
+  accountNumber: "",
+  branchName: "",
+  routingNumber: "",
+  swiftCode: "",
+  bankDetails: "",
+};
+const withPaymentSettings = (org) => {
+  const o = { ...(org || {}) };
+  const ps = { ...PAYMENT_DEFAULTS, ...(o.paymentSettings || {}) };
+  for (const k of Object.keys(PAYMENT_DEFAULTS)) {
+    if (typeof PAYMENT_DEFAULTS[k] === "string") ps[k] = String(ps[k] ?? "").trim();
+    else ps[k] = ps[k] !== false;
+  }
+  o.paymentSettings = ps;
   return o;
 };
 
@@ -53,7 +90,7 @@ export const getOrganization = async (_req, res) => {
   try {
     let organization = await Organization.findOne().lean();
     if (!organization) organization = DEFAULT_ORGANIZATION;
-    return res.status(200).json({ success: true, organization: withThemeColors(organization) });
+    return res.status(200).json({ success: true, organization: withPaymentSettings(withThemeColors(organization)) });
   } catch (err) {
     return fail(res, err, "getOrganization");
   }
@@ -273,7 +310,7 @@ export const getHome = async (_req, res) => {
 
     return res.status(200).json({
       success: true,
-      organization: withThemeColors(rawOrg || DEFAULT_ORGANIZATION),
+      organization: withPaymentSettings(withThemeColors(rawOrg || DEFAULT_ORGANIZATION)),
       branches,
       services,
       courses,

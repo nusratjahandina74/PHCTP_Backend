@@ -40,6 +40,13 @@ export const organizationSchema = new mongoose.Schema(
     topBarColor: { type: String, default: "#ffffff", trim: true },
     navbarColor: { type: String, default: "#047857", trim: true },
     footerColor: { type: String, default: "#065f46", trim: true },
+    // Full-site brand colours (all editable from Super Admin > Theme Colors).
+    // Applied on the public site as CSS custom properties --brand-primary,
+    // --brand-accent, --brand-heading and --brand-subheading.
+    primaryColor: { type: String, default: "#059669", trim: true },
+    accentColor: { type: String, default: "#d97706", trim: true },
+    headingColor: { type: String, default: "#0f172a", trim: true },
+    subheadingColor: { type: String, default: "#047857", trim: true },
     isActive: { type: Boolean, default: true },
     // Footer — every word/link of the public footer is editable data.
     footer: {
@@ -61,8 +68,18 @@ export const organizationSchema = new mongoose.Schema(
     paymentSettings: {
       aamarpayEnabled: { type: Boolean, default: true },
       manualPaymentEnabled: { type: Boolean, default: true },
-      bkashNumber: { type: String, default: "" },
-      nagadNumber: { type: String, default: "" },
+      // bKash / Nagad personal-or-merchant numbers shown on the Donate page
+      // with a 1-click Copy button (e.g. 01819151895).
+      bkashNumber: { type: String, default: "", trim: true },
+      nagadNumber: { type: String, default: "", trim: true },
+      // Structured bank account (local + international donors). `bankDetails`
+      // stays as an optional free-text block (extra notes / IBAN / instructions).
+      bankName: { type: String, default: "", trim: true },
+      accountName: { type: String, default: "", trim: true },
+      accountNumber: { type: String, default: "", trim: true },
+      branchName: { type: String, default: "", trim: true },
+      routingNumber: { type: String, default: "", trim: true },
+      swiftCode: { type: String, default: "", trim: true },
       bankDetails: { type: String, default: "" },
     },
   },
