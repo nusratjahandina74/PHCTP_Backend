@@ -30,7 +30,40 @@ import branchScopePlugin from "./branchScopePlugin.js";
 // work unchanged. Only the owned auxiliary databases get a named connection.
 // ---------------------------------------------------------------------------
 
-export const APP_DOMAIN = String(process.env.APP_DOMAIN || "core").toLowerCase();
+// Resolves which domain this deployment owns.
+//  1. APP_DOMAIN (core | training | medical) always wins when set. The project
+//     names phctp / phcp / gbsks are accepted as aliases.
+//  2. When APP_DOMAIN is NOT set, infer it from the dedicated database env var:
+//     only TRAINING_MONGO_URI present -> training, only MEDICAL_MONGO_URI
+//     present -> medical. Previously a missing APP_DOMAIN silently meant "core",
+//     so TRAINING_MONGO_URI was ignored and every training model became an inert
+//     "unavailable" stub.
+//  3. Otherwise (nothing set, or both set = ambiguous) -> core.
+const DOMAIN_ALIASES = { gbsks: "core", phctp: "training", phcp: "medical" };
+const VALID_DOMAINS = ["core", "training", "medical"];
+
+const resolveAppDomain = () => {
+  const raw = String(process.env.APP_DOMAIN || "").trim().toLowerCase();
+  if (raw) {
+    const domain = DOMAIN_ALIASES[raw] || raw;
+    if (!VALID_DOMAINS.includes(domain)) {
+      console.warn(`[connections] APP_DOMAIN="${raw}" is not one of ${VALID_DOMAINS.join(" | ")}; falling back to "core".`);
+      return { domain: "core", source: "fallback" };
+    }
+    return { domain, source: "APP_DOMAIN" };
+  }
+  const hasTraining = Boolean(process.env.TRAINING_MONGO_URI);
+  const hasMedical = Boolean(process.env.MEDICAL_MONGO_URI);
+  if (hasTraining && !hasMedical) return { domain: "training", source: "inferred from TRAINING_MONGO_URI" };
+  if (hasMedical && !hasTraining) return { domain: "medical", source: "inferred from MEDICAL_MONGO_URI" };
+  if (hasTraining && hasMedical) {
+    console.warn("[connections] Both TRAINING_MONGO_URI and MEDICAL_MONGO_URI are set but APP_DOMAIN is not; set APP_DOMAIN explicitly. Using \"core\".");
+  }
+  return { domain: "core", source: "default" };
+};
+
+const resolvedDomain = resolveAppDomain();
+export const APP_DOMAIN = resolvedDomain.domain;
 
 const isTest = process.env.NODE_ENV === "test";
 
@@ -80,6 +113,10 @@ export const OWNED_PROJECTS = Object.freeze(
 );
 
 export const ownsProject = (project) => OWNED_PROJECTS.includes(project);
+
+if (!isTest) {
+  console.log(`[connections] APP_DOMAIN=${APP_DOMAIN} (${resolvedDomain.source}); owns: ${OWNED_PROJECTS.join(", ")}`);
+}
 
 // Isolate databases per test process so parallel runs never collide.
 const testSuffix = isTest ? `_test_${process.pid}` : "";

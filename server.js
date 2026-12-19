@@ -1,7 +1,7 @@
 import "./src/config/env.js"; // MUST be first: loads .env and validates secrets (fail-fast)
 import app from "./src/app.js";
 import connectDB from "./src/config/db.js";
-import { awaitAllConnections } from "./src/config/connections.js";
+import { awaitAllConnections, OWNED_PROJECTS, connectionHealth } from "./src/config/connections.js";
 import { scheduleMonthlyFeeCron } from "./src/jobs/monthlyFeeCron.js";
 import { startNotificationPoller } from "./src/services/notificationService.js";
 
@@ -12,7 +12,7 @@ connectDB();
 // so nothing about the existing school runtime changes. Non-fatal by design: a
 // hiccup on an auxiliary DB must never take the school API down.
 awaitAllConnections()
-  .then(() => console.log("[GFMSC] Core / Training / Medical databases connected."))
+  .then(() => console.log(`[GFMSC] Owned databases connected: ${OWNED_PROJECTS.join(", ")}.`, connectionHealth()))
   .catch((err) => console.error("[GFMSC] Auxiliary database connection failed (non-fatal):", err.message));
 
 scheduleMonthlyFeeCron();
