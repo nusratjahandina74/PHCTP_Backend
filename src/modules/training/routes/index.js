@@ -29,9 +29,7 @@ const resource = (base, model, module, opts = {}) =>
   mountCrud(router, base, perm(module), makeCrud({ model, label: opts.label || model.modelName, ...opts }));
 
 // ---------------------------------------------------------------------------
-// Project-Level Super Admin overview. Fans out across every branch of the
-// training project (the School module's master panel is the model). A project
-// admin (no branch) sees all branches; a branch user only their own branch.
+// Project-Level Super Admin overview.
 // ---------------------------------------------------------------------------
 const overview = makeProjectOverview({
   project: "training",
@@ -54,9 +52,12 @@ router.get("/overview", perm("organization")("read"), overview);
 
 const SEARCHABLE_ID = (f) => f;
 
+// Global (non-branch) catalogue resources: native-collection access (so the
+// branch scope can't hide them) + permanent hard delete.
 resource("/course-categories", models.CourseCategory, "course", {
   label: "Course category",
   branchOwned: false,
+  softDelete: false,
   searchFields: ["name"],
   writable: ["name", "description", "order", "isActive"],
   sort: { order: 1, name: 1 },
@@ -65,6 +66,7 @@ resource("/course-categories", models.CourseCategory, "course", {
 resource("/courses", models.Course, "course", {
   label: "Course",
   branchOwned: false,
+  softDelete: false,
   searchFields: ["code", "title", "description"],
   writable: ["code", "title", "categoryId", "description", "durationMonths", "totalHours", "level", "mode", "modules", "feeOptions", "certTemplateId", "order", "isActive"],
   sort: { order: 1, title: 1 },
@@ -73,6 +75,7 @@ resource("/courses", models.Course, "course", {
 resource("/certificate-templates", models.CertificateTemplate, "course", {
   label: "Certificate template",
   branchOwned: false,
+  softDelete: false,
   searchFields: ["name"],
   writable: ["name", "design", "fields", "logo", "order", "isActive"],
   sort: { order: 1, name: 1 },

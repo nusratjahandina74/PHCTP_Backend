@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { coreAudit } from "../core/services/coreAudit.js";
 import { buildPage, parsePagination } from "../core/utils/pagination.js";
 import { contains, pick } from "../core/utils/helpers.js";
@@ -5,17 +6,18 @@ import { contains, pick } from "../core/utils/helpers.js";
 // ---------------------------------------------------------------------------
 // Generic CRUD controller factory (Phase P2).
 //
-// Every branch-owned module entity (trainees, patients, batches, bills …) needs
-// the same five operations with the same guarantees: 20-item server-side
-// pagination, search, mass-assignment protection, audit logging and — crucially
-// — automatic branch isolation. Branch isolation is NOT re-implemented here: the
-// connection-level branchScopePlugin forces `branchId` on every query, so a
-// branch user can never read or mutate another branch's rows.
+// Branch-owned entities rely on the connection-level branchScopePlugin, which
+// forces `branchId` on every Mongoose query.
+//
+// GLOBAL entities (branchOwned:false — course catalogue, categories, certificate
+// templates) have NO branchId. Going through Mongoose queries would make the
+// branchScopePlugin hide them (filter `branchId = caller's branch` never matches
+// a document without branchId) — they would be created but never listed, edited
+// or deleted. So for these we use the native collection, which bypasses the
+// query-scope hooks entirely.
 // ---------------------------------------------------------------------------
 
 const fail = (res, err, tag) => {
-  // A malformed id or query value (e.g. a bad ObjectId in `:id` / a filter field)
-  // is a client error — answer 400 so a bad parameter can never surface as 500.
   if (err?.name === "CastError" || err?.name === "ValidationError") {
     return res.status(400).json({ success: false, message: "Invalid identifier or value.", code: "INVALID_INPUT" });
   }
@@ -23,13 +25,12 @@ const fail = (res, err, tag) => {
   return res.status(500).json({ success: false, message: "Something went wrong. Please try again." });
 };
 
-// A model whose database this deployment does NOT own is replaced by an inert
-// stub (see modules/*/models/index.js). Reads on it already resolve to empty /
-// null, but a WRITE must also degrade gracefully — never a 5xx. We answer 200
-// with success:false so the page shows a clear message instead of crashing.
 const isUnavailable = (model) => Boolean(model) && model.__unavailable === true;
 const unavailable = (res, label) =>
   res.status(200).json({ success: false, message: `${label} is not available on this app.`, code: "PROJECT_DB_UNAVAILABLE" });
+
+const OID = /^[a-f\d]{24}$/i;
+const castValue = (v) => (typeof v === "string" && OID.test(v) ? new mongoose.Types.ObjectId(v) : v);
 
 export const makeCrud = ({
   model,
@@ -45,12 +46,28 @@ export const makeCrud = ({
 } = {}) => {
   const hasIsActive = Boolean(model.schema.path("isActive"));
   const entity = model.modelName;
+  // Global (non-branch) entity on a real collection → bypass branch scoping.
+  const native = !branchOwned && !isUnavailable(model);
+
+  const badId = (res) =>
+    res.status(400).json({ success: false, message: "Invalid identifier or value.", code: "INVALID_INPUT" });
+
+  // Returns a lean object (or null) for the id.
+  const findRaw = (id) => (native ? model.collection.findOne({ _id: new mongoose.Types.ObjectId(id) }) : model.findById(id).lean());
+  // Returns a saveable mongoose document (or null).
+  const findDoc = async (id) => {
+    if (!native) return model.findById(id);
+    const raw = await model.collection.findOne({ _id: new mongoose.Types.ObjectId(id) });
+    return raw ? model.hydrate(raw) : null;
+  };
 
   const list = async (req, res) => {
     try {
       const { page, limit, skip } = parsePagination(req.query);
       const filter = {};
-      for (const f of filterFields) if (req.query[f] !== undefined && req.query[f] !== "") filter[f] = req.query[f];
+      for (const f of filterFields) {
+        if (req.query[f] !== undefined && req.query[f] !== "") filter[f] = native ? castValue(req.query[f]) : req.query[f];
+      }
 
       if (hasIsActive && req.query.active === "true") filter.isActive = true;
       if (hasIsActive && req.query.active === "false") filter.isActive = false;
@@ -60,10 +77,19 @@ export const makeCrud = ({
         filter.$or = searchFields.map((f) => ({ [f]: rx }));
       }
 
-      const [items, total] = await Promise.all([
-        model.find(filter).sort(sort).skip(skip).limit(limit).lean(),
-        model.countDocuments(filter),
-      ]);
+      let items;
+      let total;
+      if (native) {
+        [items, total] = await Promise.all([
+          model.collection.find(filter).sort(sort).skip(skip).limit(limit).toArray(),
+          model.collection.countDocuments(filter),
+        ]);
+      } else {
+        [items, total] = await Promise.all([
+          model.find(filter).sort(sort).skip(skip).limit(limit).lean(),
+          model.countDocuments(filter),
+        ]);
+      }
       return res.status(200).json({ success: true, ...buildPage(items, total, page, limit) });
     } catch (err) {
       return fail(res, err, `list:${entity}`);
@@ -72,8 +98,8 @@ export const makeCrud = ({
 
   const getOne = async (req, res) => {
     try {
-      // findById -> findOne -> branchScopePlugin scopes it automatically.
-      const item = await model.findById(req.params.id).lean();
+      if (native && !OID.test(req.params.id)) return badId(res);
+      const item = await findRaw(req.params.id);
       if (!item) return res.status(404).json({ success: false, message: `${label} not found.` });
       return res.status(200).json({ success: true, item });
     } catch (err) {
@@ -109,8 +135,9 @@ export const makeCrud = ({
   const update = async (req, res) => {
     try {
       if (isUnavailable(model)) return unavailable(res, label);
+      if (native && !OID.test(req.params.id)) return badId(res);
 
-      const doc = await model.findById(req.params.id);
+      const doc = await findDoc(req.params.id);
       if (!doc) return res.status(404).json({ success: false, message: `${label} not found.` });
 
       const before = doc.toObject();
@@ -123,6 +150,7 @@ export const makeCrud = ({
       await coreAudit(req, `${entity.toLowerCase()}.updated`, { entityType: entity, entityId: doc._id, summary: `${label} updated`, before, after: doc, branchId: doc.branchId });
       return res.status(200).json({ success: true, message: `${label} updated.`, item: doc });
     } catch (err) {
+      if (err?.code === 11000) return res.status(409).json({ success: false, message: `${label} already exists.` });
       return fail(res, err, `update:${entity}`);
     }
   };
@@ -130,8 +158,9 @@ export const makeCrud = ({
   const remove = async (req, res) => {
     try {
       if (isUnavailable(model)) return unavailable(res, label);
+      if (native && !OID.test(req.params.id)) return badId(res);
 
-      const doc = await model.findById(req.params.id);
+      const doc = await findDoc(req.params.id);
       if (!doc) return res.status(404).json({ success: false, message: `${label} not found.` });
 
       if (softDelete && hasIsActive) {
@@ -142,7 +171,9 @@ export const makeCrud = ({
         return res.status(200).json({ success: true, message: `${label} deactivated.` });
       }
 
-      await model.deleteOne({ _id: doc._id });
+      // Permanent hard delete.
+      if (native) await model.collection.deleteOne({ _id: doc._id });
+      else await model.deleteOne({ _id: doc._id });
       await coreAudit(req, `${entity.toLowerCase()}.deleted`, { entityType: entity, entityId: doc._id, summary: `${label} deleted`, branchId: doc.branchId });
       return res.status(200).json({ success: true, message: `${label} deleted.` });
     } catch (err) {
